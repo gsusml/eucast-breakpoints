@@ -125,10 +125,13 @@ def extract_superscripts_from_value(value) -> List[str]:
     if inline_match:
         superscripts.extend(inline_match)
     
-    # Superíndices numéricos pegados a un valor CMI: "0.52" -> '2', "0.52,3" -> '2','3'
+    # Superíndices numéricos pegados a un valor CMI: "0.52" -> '2', "0.52,3" -> '2','3', "43" -> '3'
     # Solo se aplica si el valor es puramente numérico (sin letras mezcladas), porque si hay
     # letras (ej: "14A") ya se capturaron arriba y el recorte generaría falsos positivos
     # ("14A" -> recorta a 1, extrae "4" como superíndice cuando en realidad es parte del número).
+    # IMPORTANTE: valid se formatea sin decimales si es entero ("4" no "4.0") para calcular
+    # correctamente el valor de recorte cuando es > 10. Así, "43"[len("4"):] = "3" 
+    # extrae correctamente el '3' como superíndice.
     m_mic = re.match(r'^(\d+(?:\.\d+)?)([\d,\s]*)$', value_str)
     if m_mic:
         numeric_str = m_mic.group(1)
@@ -136,9 +139,11 @@ def extract_superscripts_from_value(value) -> List[str]:
         try:
             numeric = float(numeric_str)
             if numeric not in VALID_MIC_VALUES:
-                valid = recortar_a_cmi_valida(numeric_str)
+                valid = recortar_a_cmi_valida(str(int(numeric)) if numeric >= 10 else numeric_str)
                 if valid is not None:
-                    superscripts_str = numeric_str[len(str(valid)):] + resto
+                    # Formatear valid como string sin decimales si es entero
+                    valid_str = str(int(valid)) if valid == int(valid) else str(valid)
+                    superscripts_str = numeric_str[len(valid_str):] + resto
                     superscripts_digits = re.findall(r'\d', superscripts_str)
                     superscripts.extend(superscripts_digits)
         except ValueError:
